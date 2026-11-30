@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cuadre IPV</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17302b">
+<style>
+:root{--bg:#eef1ec;--sf:#fff;--ink:#17302b;--mut:#5d6f6a;--ln:#cfd8d3;--ac:#17302b;--ok:#1d7a4d;--bad:#b3341f;--warn:#fff4d6}
+@media(prefers-color-scheme:dark){:root{--bg:#10201c;--sf:#183029;--ink:#e6efe9;--mut:#9fb3ab;--ln:#2c4a41;--ac:#7fd1ae;--ok:#6fd49f;--bad:#ff8d78;--warn:#3a3517}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;padding-bottom:40px}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--ac);color:var(--bg)}
+@media(prefers-color-scheme:dark){header{color:#10201c}}
+h1{font-size:18px;margin:0}
+header input{font:inherit;border:0;border-radius:6px;padding:4px 6px}
+nav{display:flex;overflow-x:auto;background:var(--sf);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:2}
+nav button{flex:1;min-width:84px;border:0;background:none;color:var(--mut);padding:12px 8px;font:inherit;border-bottom:3px solid transparent}
+nav button.on{color:var(--ink);border-bottom-color:var(--ac);font-weight:600}
+main{padding:12px;max-width:760px;margin:0 auto}
+h3{margin:20px 0 8px;font-size:16px}
+.sc{overflow-x:auto;background:var(--sf);border:1px solid var(--ln);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--ln);white-space:nowrap}
+th{font-size:12px;color:var(--mut);font-weight:600}
+td.pn{text-align:left;font-weight:600}th:nth-child(2){text-align:left}
+td input{width:64px;text-align:right}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:7px 8px;min-width:0}
+button{font:inherit;color:var(--ink);background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:8px 12px}
+button.big{display:block;width:100%;margin:10px 0;padding:14px;background:var(--ac);color:var(--bg);border:0;font-weight:600}
+@media(prefers-color-scheme:dark){button.big{color:#10201c}}
+tr.tt td{font-weight:700;background:var(--bg)}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:2px 12px}
+.li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--ln)}
+.card .li:last-child{border-bottom:0}
+.li.tt{font-weight:700}.ok{color:var(--ok)}.pos{color:var(--ok)}.neg{color:var(--bad)}
+.add{display:flex;gap:6px;margin:8px 0}.add input{flex:1}
+.den{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.den label{display:flex;flex-direction:column;font-weight:600;font-size:14px;gap:3px}
+.pr{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0;border-bottom:1px solid var(--ln)}
+.pr input:first-child{flex:1 1 100%}.pr input,.pr select{flex:1 1 90px}
+.note{background:var(--warn);padding:10px 12px;border-radius:8px;font-size:14px}
+.qr{display:block;width:min(88vw,340px);margin:12px auto;background:#fff;padding:6px;border-radius:8px}
+video{width:100%;border-radius:8px;background:#000}
+.s{width:90px}
+</style></head><body>
+<header><h1>Cuadre IPV</h1><input type="date" id="fecha" aria-label="Fecha del turno"></header>
+<nav id="nav"></nav><main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const N=x=>x===''||x==null||isNaN(+x)?0:+x;
+const F=n=>N(n).toLocaleString('es',{maximumFractionDigits:2});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DEN=[20000,10000,5000,2000,1000,500,200,100,50,20,10,5];
+const today=()=>new Date().toISOString().slice(0,10);
+const blank=()=>({fecha:today(),r:{},ent:[],gas:[],bil:{}});
+let S;try{S=JSON.parse(localStorage.getItem('ipv'))}catch(e){}
+S=S||{pct:0,prods:[],cur:blank(),hist:[]};
+const save=()=>localStorage.setItem('ipv',JSON.stringify(S));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const R=id=>S.cur.r[id]||(S.cur.r[id]={});
+const calc=p=>{const r=R(p.id),tot=N(r.ini)+N(r.ent)-N(r.tra),has=r.fin!==undefined&&r.fin!=='',ven=has?tot-N(r.fin):0;return{tot,has,ven,imp:ven*N(p.price)}};
+const sum=()=>{let venta=0,base=0,com=0,miss=0;
+ S.prods.forEach(p=>{const c=calc(p);if(!c.has)miss++;venta+=c.imp;if(p.mode==='u')com+=c.ven*N(p.comm);else base+=c.imp});
+ const gas=S.cur.gas.reduce((a,x)=>a+N(x.m),0),ent=S.cur.ent.reduce((a,x)=>a+N(x.m),0),arq=DEN.reduce((a,d)=>a+d*N(S.cur.bil[d]),0),esp=venta-gas-ent;
+ return{venta,base,com,miss,gas,ent,arq,esp,dif:arq-esp,sal:base*N(S.pct)/100+com}};
+let tab='IPV',tm,stream,raf;
+const TABS=['IPV','Efectivo','Resumen','Productos','Traspaso'];
+function go(t){stopCam();tab=t;$('#nav').innerHTML=TABS.map(x=>`<button class="${x==t?'on':''}" onclick="go('${x}')">${x}</button>`).join('');$('#app').innerHTML=V[t]();if(t=='IPV'&&$('#tv'))$('#tv').textContent=F(sum().venta)}
+function stopCam(){clearInterval(tm);cancelAnimationFrame(raf);if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+const V={
+IPV(){if(!S.prods.length)return'<p class="note">Primero agrega tus productos y precios en Productos.</p>';
+ return'<div class="sc"><table><tr><th>Precio<th>Producto<th>Inicio<th>Entradas<th>Traslados<th>Total<th>Final<th>Venta<th>Importe</tr>'+
+ S.prods.map(p=>{const r=R(p.id),c=calc(p);const inp=k=>`<td><input type="number" inputmode="decimal" value="${r[k]??''}" oninput="sv('${p.id}','${k}',this.value)">`;
+ return`<tr><td>${F(p.price)}<td class="pn">${esc(p.name)}${inp('ini')}${inp('ent')}${inp('tra')}<td id="t${p.id}">${F(c.tot)}${inp('fin')}<td id="v${p.id}">${c.has?F(c.ven):'–'}<td id="i${p.id}">${c.has?F(c.imp):'–'}</tr>`}).join('')+
+ '<tr class="tt"><td colspan="8">Total de venta<td id="tv"></tr></table></div><p class="note">Los traslados (lo que toma el dueño) solo restan cantidad; no son gastos.</p>'},
+Efectivo(){const s=sum();return'<h3>Entregas de efectivo</h3>'+
+ S.cur.ent.map((x,i)=>`<div class="li"><span>${esc(x.h)}</span><b>${F(x.m)}</b><button onclick="del('ent',${i})">Quitar</button></div>`).join('')+
+ `<div class="add"><input id="eh" type="time" value="${new Date().toTimeString().slice(0,5)}"><input id="em" type="number" inputmode="decimal" placeholder="Monto"><button onclick="addE()">Agregar</button></div>
+ <h3>Gastos propios</h3>`+
+ S.cur.gas.map((x,i)=>`<div class="li"><span>${esc(x.d)}</span><b>${F(x.m)}</b><button onclick="del('gas',${i})">Quitar</button></div>`).join('')+
+ `<div class="add"><input id="gd" placeholder="Descripción"><input id="gm" type="number" inputmode="decimal" placeholder="Monto"><button onclick="addG()">Agregar</button></div>
+ <h3>Arqueo de caja</h3><div class="den">`+
+ DEN.map(d=>`<label>${F(d)}<input type="number" inputmode="numeric" min="0" value="${S.cur.bil[d]??''}" oninput="sb(${d},this.value)"></label>`).join('')+
+ `</div><div class="li tt"><span>Total del arqueo</span><b id="ta">${F(s.arq)}</b></div>`},
+Resumen(){const s=sum(),d=s.dif,cl=Math.abs(d)<.005?'ok':d>0?'pos':'neg';
+ return(s.miss?`<p class="note">Faltan los finales de ${s.miss} producto(s): su venta aún no está contada.</p>`:'')+
+ `<div class="card"><div class="li"><span>Total de venta</span><b>${F(s.venta)}</b></div><div class="li"><span>− Gastos</span><b>${F(s.gas)}</b></div><div class="li"><span>− Efectivo entregado</span><b>${F(s.ent)}</b></div><div class="li tt"><span>Debería haber en el arqueo</span><b>${F(s.esp)}</b></div><div class="li"><span>Arqueo contado</span><b>${F(s.arq)}</b></div><div class="li tt ${cl}"><span>${cl=='ok'?'Cuadra':d>0?'Sobrante':'Faltante'}</span><b>${F(Math.abs(d))}</b></div></div>
+ <h3>Salario estimado</h3><div class="card"><div class="li"><span>Porcentaje (${F(S.pct)}%) sobre la venta</span><b>${F(s.base*N(S.pct)/100)}</b></div><div class="li"><span>Comisiones por unidad</span><b>${F(s.com)}</b></div><div class="li tt"><span>Salario</span><b>${F(s.sal)}</b></div></div>`+
+ (N(S.pct)?'':'<p class="note">Aún no definiste el porcentaje. Ponlo en Productos.</p>')+
+ `<button class="big" onclick="nuevo()">Cerrar turno y empezar otro</button><h3>Turnos cerrados</h3>`+
+ (S.hist.slice().reverse().map(h=>`<div class="li"><span>${h.f}</span><span>Venta ${F(h.v)} · Salario ${F(h.s)} · ${Math.abs(h.d)<.005?'cuadra':h.d>0?'sobra '+F(h.d):'falta '+F(-h.d)}</span></div>`).join('')||'<p class="note">Aún no hay turnos cerrados.</p>')},
+Productos(){return`<div class="li"><span>Porcentaje del salario sobre la venta</span><input class="s" type="number" step="any" inputmode="decimal" value="${S.pct}" oninput="S.pct=N(this.value);save()"></div><h3>Productos y precios</h3>`+
+ S.prods.map((p,i)=>`<div class="pr"><input value="${esc(p.name)}" oninput="up(${i},'name',this.value)" placeholder="Producto"><input type="number" inputmode="decimal" value="${p.price}" oninput="up(${i},'price',this.value)" placeholder="Precio"><select onchange="up(${i},'mode',this.value);go('Productos')"><option value="p"${p.mode!='u'?' selected':''}>Entra al % de venta<option value="u"${p.mode=='u'?' selected':''}>Comisión por unidad</select>${p.mode=='u'?`<input type="number" inputmode="decimal" value="${p.comm??''}" oninput="up(${i},'comm',this.value)" placeholder="Pago por unidad">`:''}<button onclick="rm(${i})">Quitar</button></div>`).join('')+
+ '<button class="big" onclick="addP()">Agregar producto</button>'},
+Traspaso(){return'<p class="note">Quien termina el turno muestra su QR. Quien empieza lo escanea y sus inicios se llenan solos; luego puede corregirlos en IPV.</p><button class="big" onclick="showQR()">Mostrar QR de mis finales</button><button class="big" onclick="scan()">Escanear QR del turno anterior</button><div id="qa"></div><h3>Copia de seguridad</h3><button onclick="exp()">Guardar copia (JSON)</button> <button onclick="$(\'#fi\').click()">Cargar copia</button><input id="fi" type="file" accept=".json" hidden onchange="imp(this.files[0])">'}
+};
+function sv(id,k,v){R(id)[k]=v;save();const p=S.prods.find(x=>x.id==id),c=calc(p);$('#t'+id).textContent=F(c.tot);$('#v'+id).textContent=c.has?F(c.ven):'–';$('#i'+id).textContent=c.has?F(c.imp):'–';$('#tv').textContent=F(sum().venta)}
+function sb(d,v){S.cur.bil[d]=v;save();$('#ta').textContent=F(sum().arq)}
+function addE(){const m=$('#em').value;if(m==='')return;S.cur.ent.push({h:$('#eh').value,m:N(m)});save();go('Efectivo')}
+function addG(){const m=$('#gm').value;if(m===''||!$('#gd').value.trim())return;S.cur.gas.push({d:$('#gd').value.trim(),m:N(m)});save();go('Efectivo')}
+function del(k,i){S.cur[k].splice(i,1);save();go('Efectivo')}
+function up(i,k,v){S.prods[i][k]=(k=='price'||k=='comm')?N(v):v;save()}
+function rm(i){if(!confirm('¿Quitar este producto?'))return;delete S.cur.r[S.prods[i].id];S.prods.splice(i,1);save();go('Productos')}
+function addP(){S.prods.push({id:uid(),name:'',price:0,mode:'p',comm:0});save();go('Productos')}
+function nuevo(){if(!confirm('¿Cerrar este turno?'))return;const s=sum();S.hist.push({f:S.cur.fecha,v:s.venta,s:s.sal,d:s.dif});
+ const keep=confirm('¿Usar mis finales como inicios del turno nuevo?\nAceptar = sí. Cancelar = empezar vacío (o recibir inicios por QR).');
+ const n=blank();if(keep)S.prods.forEach(p=>{const f=R(p.id).fin;if(f!==undefined&&f!=='')n.r[p.id]={ini:f}});S.cur=n;save();$('#fecha').value=n.fecha;go('IPV')}
+function showQR(){stopCam();
+ const j=JSON.stringify({v:1,f:S.cur.fecha,p:S.prods.map(x=>[x.name,x.price,x.mode,x.comm||0,R(x.id).fin??''])}).replace(/[\u0080-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+ const sz=600,n=Math.max(1,Math.ceil(j.length/sz)),parts=[];for(let i=0;i<n;i++)parts.push(`${i+1}/${n}|`+j.slice(i*sz,(i+1)*sz));
+ let k=0;const draw=()=>{const q=qrcode(0,'L');q.addData(parts[k]);q.make();$('#qa').innerHTML=`<img class="qr" alt="QR de traspaso" src="${q.createDataURL(6,4)}"><p class="note">${n>1?`QR ${k+1} de ${n}. Déjalo girar hasta que el otro teléfono lea todos.`:'Listo para escanear.'}</p>`;k=(k+1)%n};
+ draw();if(n>1)tm=setInterval(draw,1500)}
+function cancelScan(){stopCam();$('#qa').innerHTML=''}
+async function scan(){stopCam();const qa=$('#qa');
+ qa.innerHTML='<video id="vd" playsinline muted></video><p class="note" id="sp">Apunta la cámara al QR.</p><button onclick="cancelScan()">Cancelar</button>';
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){qa.innerHTML='<p class="note">No se pudo abrir la cámara. Dale permiso a la app en los ajustes del teléfono.</p>';return}
+ const v=$('#vd');v.srcObject=stream;await v.play();
+ const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),got={};
+ const loop=()=>{if(!stream)return;
+  if(v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);
+   const c=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height),m=c&&/^(\d+)\/(\d+)\|/.exec(c.data);
+   if(m){const n=+m[2];got[+m[1]]=c.data.slice(m[0].length);const have=Object.keys(got).length;$('#sp').textContent=`Leídos ${have} de ${n}`;
+    if(have>=n){let j='';for(let k=1;k<=n;k++)j+=got[k];stopCam();try{apply(JSON.parse(j))}catch(e){qa.innerHTML='<p class="note">El QR no es válido. Vuelve a intentarlo.</p>'}return}}}
+  raf=requestAnimationFrame(loop)};loop()}
+function apply(d){const find=nm=>S.prods.find(x=>x.name.trim().toLowerCase()==String(nm).trim().toLowerCase()),ch=[];
+ d.p.forEach(([nm,pr,md,cm])=>{const p=find(nm);if(!p)ch.push('Producto nuevo: '+nm);else if(N(p.price)!=N(pr))ch.push(`${nm}: precio ${p.price} → ${pr}`)});
+ if(ch.length&&!confirm('El QR trae cambios en productos:\n\n'+ch.join('\n')+'\n\n¿Aplicar y cargar los inicios?')){$('#qa').innerHTML='<p class="note">No se cargó nada.</p>';return}
+ d.p.forEach(([nm,pr,md,cm,fin])=>{let p=find(nm);if(!p){p={id:uid(),name:nm};S.prods.push(p)}p.price=pr;p.mode=md;p.comm=cm;if(fin!=='')R(p.id).ini=fin});
+ save();go('IPV');alert('Inicios cargados del turno del '+d.f+'. Revísalos antes de seguir.')}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='cuadre-ipv-'+today()+'.json';a.click()}
+function imp(f){if(!f)return;f.text().then(t=>{try{const o=JSON.parse(t);if(!o.prods)throw 0;if(confirm('Esto reemplaza todos los datos actuales. ¿Continuar?')){S=o;save();$('#fecha').value=S.cur.fecha;go('IPV')}}catch(e){alert('El archivo no es una copia válida.')}})}
+$('#fecha').value=S.cur.fecha;$('#fecha').oninput=e=>{S.cur.fecha=e.target.value;save()};
+go('IPV');
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
